@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BOM-to-Evidence</title>
+<style>
+:root{color-scheme:light dark;--page:light-dark(#f2f4f5,#15191e);--panel:light-dark(#fff,#20262e);--line:light-dark(#d8dfe4,#43505d);--ink:light-dark(#17242d,#edf1f5);--muted:light-dark(#52626e,#b8c6d0);--blue:light-dark(#2255a0,#a9c7ff);--warn:light-dark(#81531a,#ffd293);--shade:light-dark(#eaf0f5,#293744)}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:16px system-ui,sans-serif}header{background:var(--panel);border-bottom:1px solid var(--line)}main,nav{max-width:1400px;margin:auto;padding-inline:clamp(14px,3vw,44px)}nav{display:flex;align-items:center;justify-content:space-between;min-height:55px;gap:12px;font-weight:700}h1{margin:0;font-size:clamp(2rem,4vw,3rem);letter-spacing:-.06em}h2{font-size:1.08rem;margin:0}h3{font-size:1rem;margin:.35rem 0}p{line-height:1.5;margin:.5rem 0;color:var(--muted)}button,select,input,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:.5rem .65rem}button,select,summary{cursor:pointer}button{font-weight:650;font-size:.875rem}button:hover{border-color:var(--blue)}button:disabled{opacity:.5;cursor:default}label{font-size:.875rem}button.primary{background:var(--blue);color:light-dark(white,#152745);border-color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:2px}.intro{margin:26px 0 16px}.bar,.panel,details.rules{background:var(--panel);border:1px solid var(--line);border-radius:8px}.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:13px}.actions{display:flex;gap:7px;flex-wrap:wrap}.columns{display:grid;grid-template-columns:minmax(210px,1fr) minmax(310px,1.8fr) minmax(285px,1.3fr);gap:12px;margin:14px 0;align-items:start}.panel{min-width:0}.pad{padding:15px}.queue{max-height:680px;overflow:auto}.queue button{display:block;text-align:left;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 14px;overflow-wrap:anywhere}.queue button[aria-current=true]{background:var(--shade);box-shadow:inset 3px 0 var(--blue)}small,.sub{display:block;color:var(--muted);font-size:.82rem;font-weight:400}.candidate{border-top:1px solid var(--line);padding:12px 0}.candidate button{text-align:left}.chosen{background:var(--shade)}.warn,#message{color:var(--warn)}.facts{margin:8px 0}.facts div{padding:7px 0;border-bottom:1px solid var(--line)}dt{font-weight:650;font-size:.86rem}dd{margin:2px 0;overflow-wrap:anywhere}.source{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--shade);padding:12px;max-height:270px;overflow:auto;font:13px/1.6 ui-monospace,monospace}.decision{display:grid;gap:8px;margin-top:16px}textarea{width:100%;resize:vertical}.rules{padding:13px;margin-bottom:24px}summary{font-weight:650}a{color:var(--blue)}[hidden]{display:none!important}@media(max-width:930px){.columns{grid-template-columns:minmax(180px,1fr) minmax(0,2fr)}.review{grid-column:2}}@media(max-width:650px){.columns{grid-template-columns:1fr}.review{grid-column:auto}.queue{max-height:220px}nav{gap:8px}}
+</style>
+<header><nav><span>BOM-to-Evidence</span><label>Appearance <select id="theme"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></nav></header>
+<main>
+<section class="intro"><h1>From inventory to evidence</h1><p>Review environmental declarations against your bill of materials. Keep a source and a rationale for each decision.</p></section>
+<div class="bar"><div class="actions"><button id="bomButton" class="primary">Import BOM CSV</button><button id="docButton">Add evidence</button><button id="sampleButton">Load annotated sample</button></div><button id="export">Export decisions</button></div>
+<input id="bom" type="file" accept=".csv,text/csv" hidden><input id="docs" type="file" accept=".pdf,.txt,text/plain,application/pdf" multiple hidden>
+<p id="summary" aria-live="polite"></p><p id="message" role="status" hidden></p>
+<div class="columns"><section class="panel"><div class="pad"><h2>Inventory queue</h2></div><div id="queue" class="queue"></div></section>
+<section class="panel pad"><h2 id="rowTitle">Candidate evidence</h2><p id="target"></p><div id="candidates"></div><div id="evidence"></div><section id="rag" hidden><h3>Model-assisted review</h3><button id="ask">Review retrieved pages</button><p id="answer" role="status"></p><ol id="citations"></ol></section></section>
+<section class="panel pad review"><h2>Review decision</h2><p id="decisionSource"></p><div class="decision"><label for="action">Decision</label><select id="action"><option value="">Choose a decision</option><option>Approve candidate</option><option>Accept with caveat</option><option>Supplier follow-up</option></select><label for="notes">Rationale or supplier question</label><textarea id="notes" rows="4" maxlength="2000"></textarea><button id="save" class="primary">Save decision</button></div><p id="record" aria-live="polite"></p></section></div>
+<details class="rules"><summary>Import formats and review method</summary><p>Import the normalized inventory from BOM Check, or use a comma-separated CSV with Part and Material columns. Optional Grade, Process, Geography and Declared Unit columns improve matching. PDF evidence requires selectable text. Plain-text evidence can use form-feed characters as page breaks. For best extraction from plain text, put each labeled field on its own line, such as Grade: 6061-T6.</p><p>Keyword retrieval ranks document pages. Pattern matching copies labeled fields from the selected page and shows the original text. Checks compare stated requirements and flag differences for a reviewer. Imported files and decisions stay in the current browser session. Opening PDFs requires fetching the PDF reader from jsDelivr. The optional local model receives the selected BOM row and up to five retrieved page excerpts. The sample evidence is fictional.</p></details>
+</main>
+<script type="module">
+const el=id=>document.getElementById(id);
+const fields={grade:['grade','alloy'],process:['process','production route','product stage'],geography:['geography','region'],unit:['declared unit'],pcr:['pcr','product category rules'],scope:['life-cycle modules','life cycle modules','modules'],validity:['valid until','expiry date'],gwp:['gwp-total','gwp total']};
+const labels={grade:'Grade',process:'Process',geography:'Geography',unit:'Declared unit',pcr:'PCR',scope:'Life-cycle modules',validity:'Valid until',gwp:'GWP-total'};
+const examples=[
+ {name:'01 • Extruded profile.txt',pages:['Aluminium profile — teaching example\nGrade: 6061-T6\nProcess: Finished extrusion\nGeography: EU\nDeclared unit: 1 kg\nPCR: Example PCR 2024\nLife-cycle modules: A1–A3\nValid until: 2030-06-01\nGWP-total: 7.4 kg CO₂e / declared unit, A1–A3\nFictional declaration for a finished profile.']},
+ {name:'02 • Extrusion billet.txt',pages:['Aluminium extrusion billet — teaching example\nGrade: 6061-T6\nProcess: Cast billet\nGeography: EU\nDeclared unit: 1 kg\nPCR: Example PCR 2024\nLife-cycle modules: A1–A3\nGWP-total: 5.1 kg CO₂e / declared unit, A1–A3\nFictional declaration. The production boundary ends before extrusion.']},
+ {name:'03 • Steel sheet.txt',pages:['Cold-rolled stainless steel sheet — teaching example\nGrade: 304\nProcess: Cold-rolled sheet\nGeography: North America\nDeclared unit: 1 tonne\nLife-cycle modules: A1–A3\nGWP-total: 2900 kg CO₂e / declared unit, A1–A3']}
+];
+const sample='Part,Material,Grade,Process,Geography,Declared Unit\nMotor housing,Aluminium,6061-T6,Finished extrusion,EU,1 kg\nMounting plate,Stainless steel,304,Cold-rolled sheet,EU,1 kg\nSeal ring,EPDM,,,,';
+let reviewRequest=0;
+let inventory=[], library=[], decisions=new Map(), active=0, selected=null, sampleMode=false, revision=0;
+function parse(input){
+ const records=[];let row=[],value='',quoted=false;
+ for(let i=0;i<input.length;i++){
+   const c=input[i];
+   if(c==='"'){if(quoted&&input[i+1]==='"'){value+='"';i++;}else quoted=!quoted;}
+   else if(!quoted&&(c===','||c==='\n'||c==='\r')){
+     row.push(value.trim());value='';
+     if(c!==','){if(c==='\r'&&input[i+1]==='\n')i++;if(row.some(Boolean))records.push(row);row=[];}
+   }else value+=c;
+ }
+ if(quoted)throw Error('The CSV contains an unclosed quoted field.');
+ row.push(value.trim());if(row.some(Boolean))records.push(row);
+ const [header,...body]=records;
+ if(!header||!body.length||body.some(r=>r.length!==header.length))throw Error('Use a comma-separated CSV with headers and consistently sized records.');
+ const names=header.map(v=>v.toLowerCase().replace(/[^a-z0-9]/g,''));
+ const at=(r,...keys)=>r[names.findIndex(n=>keys.includes(n))]||'';
+ if(!names.some(n=>['part','partname','partid','material'].includes(n)))throw Error('Include a Part, Part ID or Material column.');
+ return body.map((r,i)=>({part:at(r,'part','partname','partid')||'Record '+(i+1),material:at(r,'material','materialname'),grade:at(r,'grade','alloy'),process:at(r,'process','productionroute'),geography:at(r,'geography','region'),unit:at(r,'declaredunit')}));
+}
+function key(s){return s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,' ').trim().replace(/\baluminum\b/g,'aluminium');}
+function tokens(s){return new Set(key(s).split(' ').filter(v=>v.length>1));}
+function extract(text){
+ const results={};
+ for(const line of text.split('\n')){
+   const colon=line.indexOf(':');if(colon<0)continue;
+   const heading=key(line.slice(0,colon)),value=line.slice(colon+1).trim();
+   for(const [id,aliases] of Object.entries(fields))if(value&&aliases.some(a=>key(a)===heading)&&!results[id])results[id]=value;
+ }
+ return results;
+}
+function rank(row){
+ const material=tokens(row.material),part=tokens(row.part);
+ return library.flatMap((doc,d)=>doc.pages.map((text,p)=>{
+   const values=extract(text), terms=tokens(text), matches=[...material].filter(t=>terms.has(t)).length;
+   let score=matches*4+[...part].filter(t=>terms.has(t)).length;
+   for(const id of ['grade','process','geography','unit'])if(row[id]&&values[id]&&key(row[id])===key(values[id]))score+=id==='grade'||id==='process'?6:2;
+   return {d,p,text,values,score,match:matches>0||(!material.size&&score>0),name:doc.name};
+ })).filter(x=>x.match).sort((a,b)=>b.score-a.score).slice(0,8);
+}
+function node(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;}
+function say(text){el('message').hidden=!text;el('message').textContent=text;}
+function render(){
+ reviewRequest++;
+ el('answer').textContent='';el('citations').replaceChildren();el('ask').disabled=false;
+ const row=inventory[active],saved=decisions.get(active);
+ el('summary').textContent=(sampleMode?'Fictional teaching sample · ':'')+inventory.length+' inventory rows · '+library.length+' evidence documents · '+decisions.size+' reviewed';
+ el('export').disabled=!decisions.size;
+ const queue=el('queue');queue.replaceChildren();
+ inventory.forEach((r,i)=>{
+   const b=node('button',r.part);b.setAttribute('aria-current',String(i===active));
+   b.append(node('small',[r.material,decisions.get(i)?.action||'Unreviewed'].filter(Boolean).join(' · ')));
+   b.onclick=()=>{active=i;selected=decisions.get(i)?.candidate||null;render();};queue.append(b);
+ });
+ el('rowTitle').textContent=row?.part||'Candidate evidence';
+ el('target').textContent=row?[row.material,row.grade,row.process,row.geography,row.unit].filter(Boolean).join(' · '):'Import an inventory to begin.';
+ const candidates=el('candidates'),evidence=el('evidence');candidates.replaceChildren();evidence.replaceChildren();
+ const ranked=row?rank(row):[];
+ el('rag').hidden=!ranked.length;
+ if(row&&!ranked.length)candidates.append(node('p','No matching page. Add supporting evidence or mark the row for supplier follow-up.'));
+ for(const c of ranked){
+   const box=node('div','','candidate'),b=node('button',c.name+' · p. '+(c.p+1),selected?.d===c.d&&selected?.p===c.p?'chosen':'');
+   b.setAttribute('aria-pressed',String(selected?.d===c.d&&selected?.p===c.p));
+   b.onclick=()=>{const draft=[el('action').value,el('notes').value];selected=c;render();[el('action').value,el('notes').value]=draft;};box.append(b);
+   if(c.values.process)box.append(node('small',c.values.process));candidates.append(box);
+ }
+ if(selected&&row)showEvidence(selected,row);
+ el('decisionSource').textContent=selected?selected.name+' · page '+(selected.p+1):'Select a page to cite in a decision.';
+ el('action').value=saved?.action||'';el('notes').value=saved?.notes||'';el('save').disabled=!row;
+ el('record').textContent=saved?'Saved: '+saved.action+(saved.candidate?' · '+saved.candidate.name+' · p. '+(saved.candidate.p+1):''):'';
+}
+function showEvidence(selected,row){
+ const evidence=el('evidence');evidence.replaceChildren();
+   evidence.append(node('h3','Selected page'));
+   const dl=node('dl','','facts');
+   for(const [id,label] of Object.entries(labels)){
+     const pair=node('div',''),value=selected.values[id];
+     pair.append(node('dt',label),node('dd',value||'Unresolved'));
+     if(row[id]&&(!value||key(row[id])!==key(value)))pair.append(node('small',value?'Review difference. BOM specifies '+row[id]+'.':'BOM specifies '+row[id]+'. Confirm this field.','warn'));
+     dl.append(pair);
+   }
+   evidence.append(dl,node('h3','Source text · page '+(selected.p+1)),node('pre',selected.text,'source'));
+ }
+function reset(csv,docs,isSample){
+ inventory=parse(csv);library=docs;decisions=new Map();active=0;selected=null;sampleMode=isSample;revision++;say('');render();
+}
+el('ask').onclick=async()=>{
+ const run=++reviewRequest, row=inventory[active], candidates=rank(row).slice(0,5);
+ if(!['127.0.0.1','localhost'].includes(location.hostname)){
+   el('answer').textContent='Start the local review server to use the model. See the project README.';return;
+ }
+ el('ask').disabled=true;el('answer').textContent='Reviewing retrieved pages…';el('citations').replaceChildren();
+ try{
+   const response=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({row,sources:candidates.map(c=>c.text.slice(0,6000))})});
+   const result=await response.json();
+   if(run!==reviewRequest)return;
+   if(!response.ok)throw Error(result.error||'Review failed.');
+   el('answer').textContent=result.assessment;
+   for(const ref of result.citations){
+     const c=candidates[ref.source-1], li=node('li','');
+     const button=node('button',c.name+' · p. '+(c.p+1));
+     button.onclick=()=>{selected=c;showEvidence(c,row);el('evidence').scrollIntoView({block:'nearest'});el('decisionSource').textContent=c.name+' · page '+(c.p+1);};
+     li.append(button,node('p',ref.quote,'source'));el('citations').append(li);
+   }
+ }catch(e){if(run===reviewRequest)el('answer').textContent=e.message;}
+ finally{if(run===reviewRequest)el('ask').disabled=false;}
+};
+el('save').onclick=()=>{
+ const action=el('action').value,notes=el('notes').value.trim();
+ if(!action)return say('Choose a review decision.');
+ if(action!=='Supplier follow-up'&&!selected)return say('Select the source page before approving.');
+ if(action!=='Approve candidate'&&!notes)return say('Add a caveat or supplier question.');
+ decisions.set(active,{action,notes,candidate:selected});say('');render();
+};
+el('export').onclick=()=>{
+ const csv=[['Inventory record','Part','Material','Decision','Source','Page','Notes',...Object.values(labels)],
+ ...inventory.map((r,i)=>{const d=decisions.get(i),c=d?.candidate;return [i+1,r.part,r.material,d?.action||'Unreviewed',c?.name,c?c.p+1:'',d?.notes,...Object.keys(labels).map(id=>c?.values[id])];})];
+ const field=v=>{let s=String(v??'');if(typeof v==='string'&&/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+ const url=URL.createObjectURL(new Blob([csv.map(r=>r.map(field).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}));
+ const a=node('a','');a.href=url;a.download='bom-evidence-decisions.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+async function pages(file){
+ if(!/\.pdf$/i.test(file.name))return (await file.text()).split('\f');
+ const base='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+ const pdfjs=await import(base+'pdf.min.mjs');
+ pdfjs.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs';
+ const doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+ try{
+   const values=[];
+   for(let i=1;i<=doc.numPages;i++){
+     const page=await doc.getPage(i), content=await page.getTextContent();
+     values.push(content.items.map(item=>(item.str??'')+(item.hasEOL?'\n':' ')).join(''));
+   }
+   if(!values.some(v=>v.trim()))throw Error('No selectable text found.');
+   return values;
+ }finally{await doc.destroy();}
+}
+el('bomButton').onclick=()=>el('bom').click();
+el('docButton').onclick=()=>el('docs').click();
+el('bom').onchange=async event=>{const f=event.target.files[0];if(!f)return;
+ try{reset(await f.text(),sampleMode?[]:library,false);}catch(e){say(e.message);}finally{event.target.value='';}};
+el('docs').onchange=async event=>{
+ const files=[...event.target.files], run=revision, failures=[];event.target.value='';
+ if(!files.length)return;
+ el('docButton').disabled=true;say('Reading evidence documents…');
+ try{
+   for(const f of files){
+     try{const text=await pages(f);if(run!==revision)return;library.push({name:f.name,pages:text});}
+     catch(e){failures.push(f.name+': '+e.message);}
+   }
+   if(run===revision){const draft=[el('action').value,el('notes').value];render();[el('action').value,el('notes').value]=draft;say(failures.join(' · '));}
+ }finally{el('docButton').disabled=false;}
+};
+el('sampleButton').onclick=()=>reset(sample,examples.slice(),true);
+const theme=el('theme');try{theme.value=localStorage.getItem('evidence-theme')||'';}catch{}
+theme.onchange=()=>{document.documentElement.style.colorScheme=theme.value||'light dark';try{localStorage.setItem('evidence-theme',theme.value);}catch{}};
+theme.onchange();reset(sample,examples.slice(),true);
+</script>
+</html>
