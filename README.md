@@ -1,13 +1,34 @@
 # BOM-to-Evidence
 
-Review environmental evidence against an engineering bill of materials. Import a BOM Check export, add PDF or text declarations, and export a cited decision trail.
+BOM-to-Evidence helps life cycle assessment (LCA), materials engineering, and procurement teams check whether an environmental product declaration (EPD) actually applies to a bill-of-materials (BOM) row. It creates a review trail with the source filename, page number, review decision, and rationale.
 
-## Run
+For example, a supplier’s declaration might cover 6061-T6 aluminum billet while the BOM requires a finished extrusion. The grade matches, but the production stage differs. The built-in sample walks through this case, a geography and unit mismatch, and a part with no supporting evidence.
 
-Open `bom-to-evidence.html` for keyword retrieval, extraction, and manual review. PDF import requires browser access to jsDelivr for PDF.js and a PDF with selectable text. Text files can use form feeds as page breaks.
+## Quick start
 
-For model-assisted review, install Ollama, run `ollama pull qwen2.5:3b`, and make sure Ollama is serving on its default loopback address. Run `node evidence-server.mjs` with Node.js 20 or later and open `http://127.0.0.1:8765`. Set `OLLAMA_MODEL` to use another installed model that supports structured output. The review server passes the current BOM row and up to five retrieved excerpts to Ollama over loopback. A model suggestion is advisory. The server checks that its quoted passages appear verbatim in the corresponding excerpts. Review the conclusions against the source before saving a decision.
+Download this repository and open [`bom-to-evidence.html`](bom-to-evidence.html) in your browser. The fictional sample loads automatically. Follow the [annotated walkthrough](bom-to-evidence-example.md) to try all three cases without installing anything.
 
-See [the annotated sample](bom-to-evidence-example.md) for three fictional review cases. The built-in examples remain available without a model. Decisions are kept in the current session and can be exported to CSV.
+1. **Import BOM CSV.** Use an inventory export from [BOM Check](https://github.com/hassaniftikhar1/bom-check) or a comma-separated CSV with Part and Material columns. Add Grade, Process, Geography, and Declared Unit when available.
+2. **Add evidence.** Upload PDF or plain-text declarations. PDFs need selectable text. The browser downloads the PDF.js reader from jsDelivr to extract the text locally.
+3. **Review a candidate.** Select a BOM row and a candidate page. Compare the extracted values with the source text and inspect any highlighted differences.
+4. **Save and export.** Approve a candidate, accept it with a caveat, or record a supplier follow-up. Export the review CSV before closing or reloading the page.
 
-Related tool: [BOM Check](https://github.com/hassaniftikhar1/bom-check).
+## Optional local model review
+
+Install [Ollama](https://ollama.com/download) and Node.js 20 or later. Start the Ollama app or run `ollama serve` in a separate terminal. From this repository, run:
+
+```sh
+ollama pull qwen2.5:3b
+node evidence-server.mjs
+```
+
+Open [the local review app](http://127.0.0.1:8765), select an inventory row, and click **Review retrieved pages**. Set `OLLAMA_MODEL` when starting the server to use a different installed model that supports structured output. If the model is unavailable, check that Ollama is running on port 11434 and that the model appears in `ollama list`.
+
+## How it works
+
+- **Retrieval.** Keyword overlap and matching labeled fields rank candidate pages. Grade and process matches receive extra weight.
+- **Extraction.** Rules copy labeled fields from each page, including grade, process, geography, declared unit, product category rules, life-cycle modules, validity, and GWP-total when present. Unresolved fields stay visible for review.
+- **Grounded model review.** The optional server sends the current BOM row and up to five ranked page excerpts to Ollama on the same machine. It verifies that returned quotes occur verbatim in their cited excerpts. The reviewer checks the interpretation and makes the decision.
+- **Traceability.** The export includes saved decisions and unreviewed rows. Documents and review state are held in the browser session. Model review uses the local service.
+
+Scanned PDFs need OCR before import. Complex tables can require manual interpretation. The app flags differences for review and leaves unit conversions, formal EPD comparability, and LCA calculations to the practitioner.
