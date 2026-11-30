@@ -28,7 +28,7 @@ Open [the local review app](http://127.0.0.1:8765), select an inventory row, and
 
 - **Retrieval.** Keyword overlap and matching labeled fields rank candidate pages. Grade and process matches receive extra weight.
 - **Extraction.** Rules copy labeled fields from each page, including grade, process, geography, declared unit, product category rules, life-cycle modules, validity, and GWP-total when present. Unresolved fields stay visible for review.
-- **Grounded model review.** The optional server sends the current BOM row and up to five ranked page excerpts to Ollama on the same machine. It verifies that returned quotes occur verbatim in their cited excerpts. The reviewer checks the interpretation and makes the decision.
+- **Grounded model review.** The optional server sends the current BOM row and up to five ranked page excerpts to Ollama on the same machine. Ollama selects numbered evidence lines. The server validates those references and displays the original lines as clickable citations. The app computes matches and differences from the labeled source fields. The reviewer makes the decision.
 - **Traceability.** The export includes saved decisions and unreviewed rows. Documents and review state are held in the browser session. Model review uses the local service.
 
 Scanned PDFs need OCR before import. Complex tables can require manual interpretation. The app flags differences for review and leaves unit conversions, formal EPD comparability, and LCA calculations to the practitioner.
