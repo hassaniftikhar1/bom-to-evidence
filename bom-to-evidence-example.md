@@ -1,5 +1,7 @@
 # BOM-to-Evidence annotated sample
 
+Built by [Hassan Iftikhar](https://hassaniftikhar1.github.io/).
+
 The app includes three fictional rows and three one-page fictional declarations. These values are for testing the review workflow.
 
 | Inventory row | Expected review |
