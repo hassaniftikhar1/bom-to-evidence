@@ -1,5 +1,7 @@
 # BOM-to-Evidence
 
+Built by [Hassan Iftikhar](https://hassaniftikhar1.github.io/).
+
 BOM-to-Evidence helps life cycle assessment (LCA), materials engineering, and procurement teams check whether an environmental product declaration (EPD) actually applies to a bill-of-materials (BOM) row. It creates a review trail with the source filename, page number, review decision, and rationale.
 
 For example, a supplier’s declaration might cover 6061-T6 aluminum billet while the BOM requires a finished extrusion. The grade matches, but the production stage differs. The built-in sample walks through this case, a geography and unit mismatch, and a part with no supporting evidence.
